@@ -171,14 +171,14 @@ function cartSheet(){const c=calc();
  $("#cc").onclick=()=>{cart={};disc="0";paid="";closeSheet();render()};
  $("#rec").onclick=record}
 function record(){const c=calc();if(!c.it.length)return;
- if(!lic().ok&&D.orders.length>=LIM){licSheet();return}
+ if(blocked()){licSheet();return}
  if(!agent.trim()){toast("Enter the re-order contact");return}
  if(!cname.trim()){toast("Enter the customer name");return}
  if(paid!==""&&parseFloat(paid)<0){toast("Amount paid cannot be negative");return}
  const bad=c.it.find(i=>unitsOf(i)>onHand(i.pid));if(bad){toast("Not enough stock: "+PR[bad.pid].name);return}
  const pv=paid===""?(pay==="Utang"?0:c.t):parseFloat(paid)||0;
  const o={no:pfx()+"R"+String(D.next).padStart(5,"0"),t:Date.now(),name:cname.trim().toUpperCase(),phone:cphone,agent:agent.trim().toUpperCase(),pay,items:c.it.map(i=>({...i,amt:lineAmt(i),cost:unitsOf(i)/PR[i.pid].u*price(i.pid).dp})),gross:c.g,disc:c.d,total:c.t,paid:Math.min(pv,c.t),change:isCash(pay)&&pv>c.t?pv-c.t:0};
- o.ps={};PR.forEach(p=>{const r=price(p.id);o.ps[p.id]=[r.bt,r.pc]});D.next++;D.orders.push(o);save();
+ o.ps={};PR.forEach(p=>{const r=price(p.id);o.ps[p.id]=[r.bt,r.pc]});D.next++;D.orders.push(o);save();folderReceipt(o);
  const msg=o.change?" · Change "+peso(o.change):balOf(o)>0.5?" · Balance "+peso(balOf(o)):"";
  const pr=printChk?" (print: checklist"+(printGuide?" + guide":"")+")":"";
  cart={};disc="0";paid="";cname="";cphone="";closeSheet();render();doneSheet(o);if(printChk)printOrder(o.no,printGuide);toast("Recorded "+o.no+" · "+peso(o.total)+msg)}
@@ -334,18 +334,19 @@ function rec58(o){const W=32,mny=n=>(Math.round(n*100)/100).toLocaleString("en-P
   L.push(...wrap(p.name+(p.lab?" "+p.lab:"")));const q=i.bt&&i.pcs?i.bt+" "+u+" + "+i.pcs+" pcs":i.bt?i.bt+" "+u+(i.bt>1?" x "+mny(pr[0]).replace(".00",""):""):i.pcs+" pcs";L.push(pad(" "+q,mny(a)))});
  L.push(line);if(o.disc>0){L.push(pad("Subtotal",mny(o.gross)),pad("Discount",mny(-o.disc)))}L.push(pad("TOTAL",mny(o.total)),pad("Paid ("+o.pay+")",mny(paid)));if(o.change>0)L.push(pad("Change",mny(o.change)));if(bal>0.5)L.push(pad("BALANCE DUE",mny(bal)));
  L.push(line,"Re-order:",...wrap(o.agent||""),"",ctr("Thank you. Keep this receipt."),ctr("Not an official BIR receipt"));return L.join("\n")}
-function pdf58(txt,no,share){const mm=72/25.4,L=String(txt).replace(/\u20B1/g,"P").split("\n"),mx=Math.max(1,...L.map(l=>l.length)),W=58*mm,fs=Math.min(9,42*mm/(mx*.6)),lh=fs*1.45,top=3*mm,H=top+L.length*lh+6*mm,x=(W-mx*.6*fs)/2,k=L.findIndex(l=>/^\s*Authorized/.test(l));
+function pdf58(txt,no,share,blobOnly){const mm=72/25.4,L=String(txt).replace(/\u20B1/g,"P").split("\n"),mx=Math.max(1,...L.map(l=>l.length)),W=58*mm,fs=Math.min(9,42*mm/(mx*.6)),lh=fs*1.45,top=3*mm,H=top+L.length*lh+6*mm,x=(W-mx*.6*fs)/2,k=L.findIndex(l=>/^\s*Authorized/.test(l));
  const esc=s=>s.replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/([\\()])/g,"\\$1");
  let c="";L.forEach((l,i)=>{const b=i<k||/^(TOTAL|BALANCE DUE)/.test(l);c+="BT 2 Tr "+(b?.3:.22)+" w /F"+(b?2:1)+" "+fs.toFixed(3)+" Tf "+x.toFixed(2)+" "+(H-top-(i+1)*lh+lh*.28).toFixed(2)+" Td ("+esc(l)+") Tj ET\n"});
  const o=["<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[3 0 R]/Count 1>>","<</Type/Page/Parent 2 0 R/MediaBox[0 0 "+W.toFixed(2)+" "+H.toFixed(2)+"]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R>>>>>>","<</Length "+c.length+">>\nstream\n"+c+"endstream","<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>","<</Type/Font/Subtype/Type1/BaseFont/Courier-Bold/Encoding/WinAnsiEncoding>>"];
  let p="%PDF-1.4\n",off=[];o.forEach((s,i)=>{off.push(p.length);p+=(i+1)+" 0 obj\n"+s+"\nendobj\n"});const xr=p.length;p+="xref\n0 "+(o.length+1)+"\n0000000000 65535 f \n"+off.map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<</Size "+(o.length+1)+"/Root 1 0 R>>\nstartxref\n"+xr+"\n%%EOF";
  const u=new Uint8Array(p.length);for(let i=0;i<p.length;i++)u[i]=p.charCodeAt(i)&255;
  const nm="Receipt-"+String(no).replace(/[^\w.-]/g,"_")+".pdf",bl=new Blob([u],{type:"application/pdf"});
+ if(blobOnly)return{nm,bl};
  if(share){try{const f=new File([bl],nm,{type:"application/pdf"});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f],title:nm}).then(()=>"shared",e=>e&&e.name==="AbortError"?"cancelled":"nosharing")}catch(e){}return Promise.resolve("nosharing")}
  const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download=nm;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
-function share58(no){const o=D.orders.find(x=>x.no===no);if(!o)return;try{Promise.resolve(pdf58(rec58(o),o.no,true)).then(r=>{if(r==="nosharing"){pdf58(rec58(o),o.no);toast("Saved the 58 mm PDF. Open it in your printer app.")}else if(r==="shared")toast("Pick your printer app")}).catch(()=>toast("Could not share the receipt PDF."))}catch(e){toast("Could not share the receipt PDF.")}}
+function share58(no){const o=D.orders.find(x=>x.no===no);if(!o)return;folderReceipt(o);try{Promise.resolve(pdf58(rec58(o),o.no,true)).then(r=>{if(r==="nosharing"){pdf58(rec58(o),o.no);toast("Saved the 58 mm PDF. Open it in your printer app.")}else if(r==="shared")toast("Pick your printer app")}).catch(()=>toast("Could not share the receipt PDF."))}catch(e){toast("Could not share the receipt PDF.")}}
 function recSheet(no){const o=D.orders.find(x=>x.no===no);if(!o)return;const txt=recText(o);
- sheet(`<h3>Receipt ${o.no}</h3><div class="note">Copy and paste into Messenger or SMS, or print on a 58 mm (2 inch) roll.</div><textarea id="rtx" rows="16" style="width:100%;font-family:monospace" readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button onclick="closeSheet()">Close</button><button id="r58s">Print 58 mm PDF</button><button class="p" id="rcp">Copy</button></div>`);
+ sheet(`<h3>Receipt ${o.no}</h3><div class="note">Copy and paste into Messenger or SMS. For a 58 mm roll tap <b>Share / Print</b> and pick your printer app from the list (not the phone's own Print option, which is for AirPrint printers).</div><textarea id="rtx" rows="16" style="width:100%;font-family:monospace" readonly>${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button onclick="closeSheet()">Close</button><button id="r58s">Share / Print</button><button class="p" id="rcp">Copy</button></div>`);
  $("#r58s").onclick=()=>share58(no);
  $("#rcp").onclick=async()=>{const e=$("#rtx");try{await navigator.clipboard.writeText(txt);toast("Copied")}catch(x){e.focus();e.select();try{document.execCommand("copy");toast("Copied")}catch(y){toast("Press and hold the text, then Copy")}}}}
 function doneSheet(o){const bal=Math.max(0,balOf(o));
@@ -369,7 +370,7 @@ function payO(no){const o=D.orders.find(x=>x.no===no),b=balOf(o);sheet(`<h3>Paym
 /* ---------- STOCK ---------- */
 function vInv(){const row=p=>{const oh=onHand(p.id),pr=price(p.id),sv=oh>0&&oh<=pr.low;const s=oh<=0?["OUT","out2"]:sv?["LOW","low"]:["OK","ok"];return `<div class="item"><div><div class="n">${esc(p.name)} ${esc(p.lab)}<span class="chip ${s[1]}">${s[0]}</span></div><div class="m">In ${sIn(p.id)} · sold ${sold(p.id)} · SRP ${peso(pr.bt)} · DP ${peso(pr.dp)}</div></div><div style="text-align:right"><b>${p.u>1?(oh/p.u).toFixed(1):oh}</b><div class="m">${p.u>1?"bot/box":"pcs"}</div></div></div>`};
  const cap=PR.reduce((s,p)=>s+sIn(p.id)/p.u*price(p.id).bt,0),bal=PR.reduce((s,p)=>s+onHand(p.id)/p.u*price(p.id).bt,0),cost=PR.reduce((s,p)=>s+onHand(p.id)/p.u*price(p.id).dp,0);
- return `<div class="card"><h2>Data file</h2><div class="note" style="margin-bottom:8px">Works with the same <b>ifern-data.xlsx</b> as the i-fern tracker.${D.src?" Loaded: "+esc(D.src):""}</div><div class="row"><button class="p" data-do="load">Load .xlsx</button><button data-do="exp">Export .xlsx</button></div><div class="row" style="margin-top:6px"><button data-do="biz">🏪 My business (company &amp; re-order contact)</button></div><div class="row" style="margin-top:6px"><button data-do="add">Add stock</button><button data-do="pk">Packages bought</button><button data-do="prices">Prices</button></div><div class="row" style="margin-top:6px"><button data-do="count">📋 Stock count</button><button data-do="ro">Re-order (DP)</button></div><div class="row" style="margin-top:6px"><button data-do="pkm">📦 Packages &amp; promos</button><button data-do="prod">+ Add product</button></div><div class="row" style="margin-top:6px"><button data-do="lic">🔑 License</button></div></div>
+ return bkCard()+`<div class="card"><h2>Data file</h2><div class="note" style="margin-bottom:8px">Works with the same <b>ifern-data.xlsx</b> as the i-fern tracker.${D.src?" Loaded: "+esc(D.src):""}</div><div class="row"><button class="p" data-do="load">Load .xlsx</button><button data-do="exp">Export .xlsx</button></div><div class="row" style="margin-top:6px"><button data-do="biz">🏪 My business (company &amp; re-order contact)</button></div><div class="row" style="margin-top:6px"><button data-do="add">Add stock</button><button data-do="pk">Packages bought</button><button data-do="prices">Prices</button></div><div class="row" style="margin-top:6px"><button data-do="count">📋 Stock count</button><button data-do="ro">Re-order (DP)</button></div><div class="row" style="margin-top:6px"><button data-do="pkm">📦 Packages &amp; promos</button><button data-do="prod">+ Add product</button></div><div class="row" style="margin-top:6px"><button data-do="lic">🔑 License</button></div></div>
  <div class="grid"><div class="kpi"><b>${peso(cap)}</b><span>Stock-in value @ SRP</span></div><div class="kpi"><b>${peso(bal)}</b><span>On-hand value @ SRP</span></div></div><div class="note" style="margin:6px 2px 10px">On hand @ DP (cost): ${peso(cost)}</div>
  <div class="card"><h2>i-FERN</h2>${PR.filter(p=>p.cat==="F").map(row).join("")}</div><div class="card"><h2>AURORA</h2>${PR.filter(p=>p.cat==="A").map(row).join("")}</div>
  <div class="card"><h2>Prototype</h2><button class="d" id="rst" style="width:100%">Clear everything (blank inventory)</button><div class="note" style="margin-top:6px">Starts blank. Data is saved only in this browser, so export a copy to keep it.</div></div>`}
@@ -434,7 +435,7 @@ function importWB(buf,name){
   if(!N.biz.name&&D.biz)N.biz.name=D.biz.name||"";if(!N.biz.contact&&!N.biz.phone&&D.biz){N.biz.contact=D.biz.contact||"";N.biz.phone=D.biz.phone||""}if(!N.biz.loc&&D.biz)N.biz.loc=D.biz.loc||"";if(!N.biz.branch&&D.biz)N.biz.branch=D.biz.branch||""}
  N.src=name||"";D=N;cart={};if(!agent.trim())agent=bizAg();save();
  return `<div class="chip ok">Loaded ${esc(name)}</div><div class="tot"><span>Products</span><b>${PR.length}</b></div><div class="tot"><span>Sales receipts</span><b>${N.orders.length}</b></div><div class="tot"><span>Stock entries</span><b>${N.adj.length}</b></div>${skipped?`<div class="note" style="color:var(--bad)">${skipped} sale lines had unknown products and were skipped.</div>`:""}<button class="p" style="width:100%;margin-top:10px" onclick="closeSheet()">Done</button>`}
-function exportXlsx(){if(!need())return;
+function exportXlsx(mode){if(!need())return;
  const A=(rows,w)=>{const s=XLSX.utils.aoa_to_sheet(rows);if(w)s["!cols"]=w.map(x=>({wch:x}));return s};const wb=XLSX.utils.book_new();
  const dd=t=>dstr(new Date(t));
  const SL=[["Receipt No","Date","Customer","Contact","Payment","Product","Pcs","Bottles/Boxes","Units Deducted","Amount (PHP)","Re-order Agent","Category","Status","Cost @ DP (PHP)","Branch"]];
@@ -457,7 +458,8 @@ function exportXlsx(){if(!need())return;
  const PCH=[["Date","Product / Package","Field","Old","New"]];D.ph.forEach(x=>PCH.push([dd(x.t),x.n,x.f,x.o==null?"":x.o,x.nw==null?"":x.nw]));
  const names=[["Package Setup",PS,[22,14,14,10,34,8]],["Price Changes",PCH,[12,34,14,10,10]],["Sales Log",SL,[10,12,26,16,12,30,6,12,12,12,28,10,8,14]],["Orders",OR,[10,12,26,16,12,10,9,12,28,12,8,12,8,20,12]],["Payments",PY],["Customers",CU,[24,16,8,13,13,12,14,28,14,18,16]],["Price List Requests",[["Date","Name","Contact"]]],["Inventory - i-FERN",inv("F"),[30,10,12,10,12,12,12,8,12,16,16]],["Inventory - AURORA",inv("A"),[30,10,12,10,12,12,12,8,12,16,16]],["Initial Stock",IS],["Packages",PK],["Stock Adjustments",AD],["Re-orders (DP)",RO,[11,12,18,30,10,11,10,14,12]],["Price List",PL,[34,12,9,14,12,14,26,12,12,12,10]],["Settings",[["Setting","Value"],["Data location (typed in My business)",D.biz.loc||""],["Linked folder name",""],["Last saved",new Date().toLocaleString()],["App version",VER],["License Key",D.lic||""],["Pharmacy packages added","YES"],["Company name",D.biz.name||""],["Branch",brn()],["Branch code",regB().code],["Re-order contact name",D.biz.contact||""],["Re-order contact phone",D.biz.phone||""]]]];
  names.forEach(([n,r,w])=>XLSX.utils.book_append_sheet(wb,A(r,w),n));
- try{XLSX.writeFile(wb,"ifern-data.xlsx");toast("Export started: ifern-data.xlsx")}catch(e){toast("Downloads are blocked in this preview. The installed app can export.")}}
+ if(mode==="blob")return XLSX.write(wb,{type:"array",bookType:"xlsx"});
+ try{XLSX.writeFile(wb,"ifern-data.xlsx");setBK({lastExp:Date.now(),expSig:sig()});toast("Export started: ifern-data.xlsx. Find it in your Downloads or Files.");render()}catch(e){toast("Downloads are blocked in this preview. The installed app can export.")}}
 /* ---------- add stock / packages / prices ---------- */
 function addStock(){sheet(`<h3>Add or adjust stock</h3><label>Product</label><select id="as1">${PR.map(p=>`<option value="${p.id}">${esc(full(p))}</option>`).join("")}</select>
  <div class="row"><div><label>Quantity (use − to remove)</label><input id="as2" type="number" inputmode="numeric" value="1"></div><div><label>Unit</label><select id="as3"></select></div></div>
@@ -510,7 +512,7 @@ const brn=()=>regB().branch||((typeof D!=="undefined"&&D.biz&&D.biz.branch)||"")
 const pfx=()=>regB().code?regB().code+"-":"";
 const regFull=()=>reg()?reg()+(regB().branch?" - "+regB().branch:""):"";
 const nrm=s=>String(s||"").trim().replace(/\s+/g," ").toUpperCase();
-const VER="LITE 121326 V.023",LIM=20,PUB="4323247f59b3bca18ba321009f12949f9a02420ee20adf7276a57a6ba2ebe54d";
+const VER="LITE 121326 V.026",LIM=10,PUB="4323247f59b3bca18ba321009f12949f9a02420ee20adf7276a57a6ba2ebe54d";
 const h2u=h=>Uint8Array.from(h.match(/../g).map(x=>parseInt(x,16)));
 const b64u=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const r=atob(s);return Uint8Array.from(r,c=>c.charCodeAt(0))};
 function licCheck(k){k=(k||"").trim().replace(/\s+/g,"");if(!k)return{ok:false,why:""};
@@ -518,13 +520,19 @@ function licCheck(k){k=(k||"").trim().replace(/\s+/g,"");if(!k)return{ok:false,w
   if(k.indexOf("IFPOS-")!==0)return{ok:false,why:"Not a valid key"};const [p,s]=k.slice(6).split(".");const pb=b64u(p),sb=b64u(s);
   if(!nacl.sign.detached.verify(pb,sb,h2u(PUB)))return{ok:false,why:"Key not valid"};
   const [name,exp]=new TextDecoder().decode(pb).split("|");
-  if(exp&&exp<today())return{ok:false,why:"Key expired "+exp,name};
+  if(exp&&exp<today())return{ok:false,why:"Key expired "+exp,name,expired:true,exp};
   {const rg=reg();if(rg&&nrm(name)!==nrm(rg)&&nrm(name)!==nrm(regFull()))return{ok:false,why:"This key is for \u201c"+name+"\u201d, but this app is registered to \u201c"+regFull()+"\u201d. Contact Jet Galgo 0969 142 3223 (call/SMS).",name}}
   return{ok:true,name,exp}}catch(e){return{ok:false,why:"Key not valid"}}}
 const lic=()=>licCheck(D.lic);
 const trialLeft=()=>Math.max(0,LIM-D.orders.length);
+const blocked=()=>{const L=lic();return !L.ok&&(D.orders.length>=LIM||!!L.expired)};
+function licBanner(){const L=lic(),n=D.orders.length,st="border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.4",b='<br><button class="p" data-do="lic" style="margin-top:8px">🔑 Enter license key</button>';
+ if(L.ok){if(!L.exp)return"";const d=Math.round((new Date(L.exp+"T00:00:00")-new Date(today()+"T00:00:00"))/864e5);return d<=14&&d>=0?`<div style="background:#FFF4D6;border:1px solid #E5B93C;color:#5a4300;${st}"><b>License ends ${esc(L.exp)}</b> (${d} day${d===1?"":"s"} left). Contact your supplier to renew: Jet Galgo 0969 142 3223 (call/SMS).${b}</div>`:""}
+ if(blocked())return`<div style="background:#FDE3E3;border:1px solid #D64545;color:#6b1010;${st}"><b>🔒 ${L.expired?"Your license expired on "+esc(L.exp)+".":"Trial finished: "+n+" of "+LIM+" sales used (voided sales count)."}</b> Selling is paused. You can still view, export and back up your data. Enter a license key to keep selling. Get one from Jet Galgo 0969 142 3223 (call/SMS).${b}</div>`;
+ if(n>0&&LIM-n<=3)return`<div style="background:#FFF4D6;border:1px solid #E5B93C;color:#5a4300;${st}"><b>Trial: ${LIM-n} sale${LIM-n===1?"":"s"} left</b> (${n} of ${LIM} used; voided sales count). Get your license key from Jet Galgo 0969 142 3223 (call/SMS).${b}</div>`;
+ return""}
 function licSheet(){const L=lic();
- sheet(`<h3>🔑 License</h3>${reg()?`<div class="note" style="margin-bottom:6px">🔒 Registered to <b>${esc(regFull())}</b>. Your key must be issued for this name (or for the company name alone).</div>`:""}${L.ok?`<div class="card" style="border-color:var(--ok)"><b>Licensed to ${esc(L.name)}</b><div class="m">${L.exp?"Valid until "+esc(L.exp):"No expiry"}</div></div>`:`<div class="note">Trial: ${D.orders.length} of ${LIM} orders used${D.orders.length>=LIM?". <b>Limit reached. Enter a license key to keep selling.</b>":"."}${L.why?`<br><b style="color:var(--bad)">${esc(L.why)}</b>`:""}</div>`}
+ sheet(`<h3>🔑 License</h3>${reg()?`<div class="note" style="margin-bottom:6px">🔒 Registered to <b>${esc(regFull())}</b>. Your key must be issued for this name (or for the company name alone).</div>`:""}${L.ok?`<div class="card" style="border-color:var(--ok)"><b>Licensed to ${esc(L.name)}</b><div class="m">${L.exp?"Valid until "+esc(L.exp):"No expiry"}</div></div>`:`<div class="note">Trial: ${D.orders.length} of ${LIM} sales used${D.orders.length>=LIM?". <b>Limit reached. Enter a license key to keep selling.</b>":". Voided sales count."}${L.why?`<br><b style="color:var(--bad)">${esc(L.why)}</b>`:""}</div>`}
  <label>${L.ok?"Replace key":"License key"}</label><textarea id="lk" rows="4" style="width:100%" placeholder="IFPOS-…"></textarea>
  <div class="note">Get a key from your i-fern supplier: Jet Galgo 0969 142 3223 (call/SMS). Your key is saved in your Excel export.</div>
  <div class="row" style="margin-top:10px"><button onclick="closeSheet()">Close</button><button class="p" id="lkb">Activate</button></div>`);
@@ -595,10 +603,39 @@ function roSheet(){const L={};
    const items=ids.map(i=>({pid:i,bt:L[i].bt,dp:L[i].dp}));items.forEach(it=>{if(!price(it.pid).dp&&it.dp>0)price(it.pid).dp=it.dp;D.adj.push({d:today(),pid:it.pid,u:it.bt*PR[it.pid].u,note:"Re-order "+no})});
    D.ro.push({no,t:Date.now(),ref,items});save();closeSheet();render();toast(no+" saved. Stock added.")}};draw()}
 /* ---------- render + events ---------- */
+/* ---------- backup (V.025) ---------- */
+const BKK=K+"-bk",BKD=864e5,canDir=!!window.showDirectoryPicker;let bkH=null;
+const BK=()=>{try{return JSON.parse(localStorage.getItem(BKK))||{}}catch(e){return{}}},setBK=o=>{try{localStorage.setItem(BKK,JSON.stringify({...BK(),...o}))}catch(e){}};
+const sig=()=>{const s=JSON.stringify(D);let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return s.length+"-"+h};
+const hasData=()=>D.orders.length>0||D.adj.length>0;
+const ago=t=>{const d=Date.now()-t,m=Math.round(d/6e4);return m<2?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" hr ago":Math.round(m/1440)+" day(s) ago"};
+const tm=t=>new Date(t).toLocaleString("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const idb=(m,k,v)=>new Promise((res,rej)=>{try{const q=indexedDB.open("ifern-bk-"+K,1);q.onupgradeneeded=()=>q.result.createObjectStore("s");q.onerror=()=>rej(q.error);q.onsuccess=()=>{const s=q.result.transaction("s",m==="get"?"readonly":"readwrite").objectStore("s"),r=m==="get"?s.get(k):m==="del"?s.delete(k):s.put(v,k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}}catch(e){rej(e)}});
+async function snapNow(force){try{if(!hasData())return;const j=JSON.stringify(D),a=(await idb("get","snaps"))||[];if(!force&&a.length&&a[0].j===j)return;a.unshift({t:Date.now(),j,n:D.orders.length});await idb("put","snaps",a.slice(0,5))}catch(e){}}
+async function dirOk(ask){if(!bkH)return false;try{let p=await bkH.queryPermission({mode:"readwrite"});if(p==="granted")return true;if(ask){p=await bkH.requestPermission({mode:"readwrite"});return p==="granted"}}catch(e){}return false}
+async function putFile(name,data){const f=await bkH.getFileHandle(name,{create:true}),w=await f.createWritable();await w.write(data);await w.close()}
+async function folderSave(ask){if(!(await dirOk(ask)))return false;try{const ab=exportXlsx("blob");if(!ab)return false;await putFile("ifern-data.xlsx",ab);setBK({lastExp:Date.now(),expSig:sig(),fsave:Date.now()});return true}catch(e){return false}}
+async function folderReceipt(o){try{if(!bkH||!(await dirOk(false)))return;const r=pdf58(rec58(o),o.no,false,true);await putFile(r.nm,r.bl)}catch(e){}}
+async function chooseFolder(){try{const h=await showDirectoryPicker({id:"ifern-pos",mode:"readwrite",startIn:"downloads"});bkH=h;await idb("put","dir",h);const ok=await folderSave(true);render();toast(ok?"Saving to folder: "+h.name:"Folder chosen, but could not save yet")}catch(e){if(!e||e.name!=="AbortError")toast("This folder is not allowed. Make a folder named IFERN POS inside Downloads and pick that.")}}
+async function stopFolder(){bkH=null;try{await idb("del","dir")}catch(e){}setBK({fsave:0});render();toast("Folder auto-save is off")}
+async function allowFolder(){const ok=await folderSave(true);render();toast(ok?"Saved to folder":"Folder access was not allowed")}
+function snapSheet(){idb("get","snaps").then(a=>{a=a||[];sheet(`<h3>Restore a snapshot</h3><div class="note">The app keeps up to 5 automatic snapshots (every 30 minutes while it is open and the data changed). They live in this browser only, so they do not replace Export.${a.length?"":" No snapshot yet."}</div>`+a.map((s,i)=>`<div class="item"><div><div class="n">${esc(tm(s.t))}</div><div class="m">${s.n} order(s)</div></div><button onclick="restoreSnap(${i})">Restore</button></div>`).join("")+`<div class="row" style="margin-top:12px"><button onclick="closeSheet()">Close</button></div>`)})}
+function restoreSnap(i){idb("get","snaps").then(a=>{const s=(a||[])[i];if(!s)return;sheet(`<h3>Restore ${esc(tm(s.t))}?</h3><div class="note">Your current data is saved as a new snapshot first, then replaced by this one. The app reloads.</div><div class="row" style="margin-top:12px"><button onclick="closeSheet()">Cancel</button><button class="p d" id="rsg">Restore</button></div>`);$("#rsg").onclick=async()=>{await snapNow(true);try{localStorage.setItem(K,s.j)}catch(e){toast("Could not restore");return}location.reload()}})}
+function bkBanner(){if(!hasData())return"";const b=BK(),st="background:#FFF4D6;border:1px solid #E5B93C;color:#5a4300;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.4";
+ const btn=(d,l)=>`<button class="p" data-do="${d}" style="margin-top:8px;margin-right:6px">${l}</button>`,fb=canDir&&!bkH?btn("bkf","📁 Choose backup folder"):"";
+ if(bkH&&b.fsave&&Date.now()-b.fsave<2*36e5)return`<div class="note" style="margin-bottom:8px">✔ Auto-saving to folder “${esc(bkH.name)}” · last save ${esc(ago(b.fsave))}</div>`;
+ if(bkH)return`<div style="${st}"><b>Backup folder needs your OK.</b> Tap Allow so the app can save your data file and receipts to “${esc(bkH.name)}”.<br>${btn("bka","Allow folder")}${btn("exp","Export .xlsx")}</div>`;
+ if(!b.lastExp)return`<div style="${st}"><b>⚠ Not backed up yet.</b> Your sales and stock are saved only in this browser on this phone. If browser data is cleared or you change phones, they are lost. Tap <b>Export</b> to keep a copy.<br>${btn("exp","Export .xlsx")}${fb}</div>`;
+ if(Date.now()-b.lastExp>BKD&&b.expSig!==sig())return`<div style="${st}"><b>⚠ Last backup: ${esc(ago(b.lastExp))}.</b> Sales and stock since then are saved only in this browser. Tap <b>Export</b>.<br>${btn("exp","Export .xlsx")}${fb}</div>`;
+ return""}
+function bkCard(){const b=BK();return`<div class="card"><h2>Backup</h2><div class="note" style="margin-bottom:8px">Your data is saved in this browser only. <b>Export .xlsx</b> makes a file you can keep.${b.lastExp?" Last export: "+esc(tm(b.lastExp))+".":" You have not exported yet."}</div>`+(canDir?(bkH?`<div class="note" style="margin-bottom:8px">📁 Folder: <b>${esc(bkH.name)}</b>. ifern-data.xlsx is saved every 30 minutes and each receipt PDF is saved as you sell.</div><div class="row"><button data-do="bks">Stop folder auto-save</button></div>`:`<div class="note" style="margin-bottom:8px">Make a folder named <b>IFERN POS</b> inside Downloads, then pick it. The app then saves ifern-data.xlsx every 30 minutes and every receipt PDF there.</div><div class="row"><button data-do="bkf">📁 Choose backup folder</button></div>`):`<div class="note" style="margin-bottom:8px">Auto-save to a folder is not available in this browser (iPhone). Use Export, then save the file to Files.</div>`)+`<div class="row" style="margin-top:6px"><button data-do="bkr">🕘 Restore a snapshot</button></div></div>`}
+setInterval(()=>{snapNow();folderSave(false)},18e5);setTimeout(snapNow,15e3);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){snapNow();folderSave(false)}});
+if(canDir)idb("get","dir").then(h=>{if(h){bkH=h;render()}}).catch(()=>{});
 function render(){const y=window.scrollY;nav();$("#vtag").textContent=VER+(lic().ok?"":" TRIAL");{const L=lic();$("#sub").textContent=(L.ok?(regFull()||L.name):(reg()?regFull()+" · ":"")+"TRIAL "+D.orders.length+"/"+LIM+" orders")+" · "+new Date().toLocaleDateString("en-PH",{weekday:"long",month:"short",day:"numeric"})}
- $("#main").innerHTML=tab==="sell"?vSell():tab==="log"?vLog():tab==="inv"?vInv():tab==="cus"?vCus():vSum();bar();const m=$("#main"),on=(s,f)=>m.querySelectorAll(s).forEach(f);
+ $("#main").innerHTML=licBanner()+bkBanner()+(tab==="sell"?vSell():tab==="log"?vLog():tab==="inv"?vInv():tab==="cus"?vCus():vSum());bar();const m=$("#main"),on=(s,f)=>m.querySelectorAll(s).forEach(f);
  on("[data-g]",b=>b.onclick=()=>{grp=b.dataset.g;render()});
- on("[data-do]",b=>b.onclick=()=>({pkm:pkmSheet,prod:()=>prodSheet(null),rtxt:repText,rxl:repXlsx,biz:bizSheet,lic:licSheet,load:loadSheet,exp:exportXlsx,add:addStock,pk:pkSheet,prices:priceSheet,count:countSheet,ro:roSheet})[b.dataset.do]());
+ on("[data-do]",b=>b.onclick=()=>({pkm:pkmSheet,prod:()=>prodSheet(null),rtxt:repText,rxl:repXlsx,biz:bizSheet,lic:licSheet,load:loadSheet,exp:()=>exportXlsx(),bkf:chooseFolder,bks:stopFolder,bkr:snapSheet,bka:allowFolder,add:addStock,pk:pkSheet,prices:priceSheet,count:countSheet,ro:roSheet})[b.dataset.do]());
  on("[data-cc]",b=>b.onclick=()=>contacted(b.dataset.cc));on("[data-ce]",b=>b.onclick=()=>custEdit(b.dataset.ce));
  const cq=$("#cq");if(cq){cq.oninput=()=>{custQ=cq.value;const p=cq.selectionStart;render();const n=$("#cq");n.focus();n.setSelectionRange(p,p)}}const dq=$("#dq");if(dq)dq.onchange=()=>{dueOnly=dq.checked;render()};
  on("[data-tpc]",b=>b.onclick=e=>{e.stopPropagation();pcsSheet(+b.dataset.tpc)});
@@ -610,6 +647,7 @@ function render(){const y=window.scrollY;nav();$("#vtag").textContent=VER+(lic()
 $("#hlogo").src=LOGOW;
 render();
 if(reg()){D.biz=D.biz||{};D.biz.name=reg();D.biz.branch=regB().branch;save()}
+if(blocked())setTimeout(licSheet,600);
 if(!D.welcomed&&!D.orders.length&&!(D.biz&&((!reg()&&D.biz.name)||D.biz.contact||D.biz.phone)))setTimeout(()=>bizSheet(false,true),400);
 </script>
 <script>if("serviceWorker"in navigator&&location.protocol.indexOf("http")===0){addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
