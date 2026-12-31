@@ -4,7 +4,7 @@ Simple offline point-of-sale and stock tracker for i-fern dealers.
 
 **Open the app:** https://jetgalgo-cloud.github.io/POS/
 
-**Current version:** LITE 121326 V.033
+**Current version:** LITE 121326 V.034
 
 ## Install on your phone
 - **Android (Chrome):** menu > Install app / Add to Home screen.
@@ -19,3 +19,9 @@ Simple offline point-of-sale and stock tracker for i-fern dealers.
 
 ## Support
 Jet Galgo, 0969 142 3223 (call/SMS)
+
+## Guides
+
+- [How to use (PDF)](docs/POS-Lite-HOW-TO-USE-V034.pdf) or [web page](docs/POS-Lite-HOW-TO-USE-V034.html)
+- [All screenshots](docs/screenshots/)
+- [What changed in each version](docs/POS-Lite-CHANGELOG.md)
