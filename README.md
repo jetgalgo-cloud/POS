@@ -4,7 +4,7 @@ Simple offline point-of-sale and stock tracker for i-fern dealers.
 
 **Open the app:** https://jetgalgo-cloud.github.io/POS/
 
-**Current version:** LITE 121326 V.031
+**Current version:** LITE 121326 V.032
 
 ## Install on your phone
 - **Android (Chrome):** menu > Install app / Add to Home screen.
